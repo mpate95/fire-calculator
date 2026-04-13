@@ -58,7 +58,6 @@ body {
 
 @media (max-width: 820px) {
   .layout { grid-template-columns: 1fr; }
-  .inputs-panel { position: static; }
   .app-main { padding: 1rem 0.75rem 2rem; }
 }
 
@@ -82,7 +81,7 @@ body {
 .card h3 { font-size: 0.9rem; font-weight: 600; margin-bottom: 0.5rem; color: var(--text); }
 
 /* ── Input panel ── */
-.inputs-panel { display: flex; flex-direction: column; gap: 1rem; position: sticky; top: 1rem; }
+.inputs-panel { display: flex; flex-direction: column; gap: 1rem; }
 
 .input-field { display: flex; flex-direction: column; gap: 3px; margin-bottom: 0.75rem; }
 .input-field:last-child { margin-bottom: 0; }
