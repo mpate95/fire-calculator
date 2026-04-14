@@ -15,22 +15,26 @@ vi.mock('recharts', () => {
     Tooltip: Stub,
     Legend: Stub,
     ReferenceLine: Stub,
+    ReferenceArea: Stub,
     ResponsiveContainer: ({ children }) => <div data-testid="responsive-container">{children}</div>,
   }
 })
 
 const CURRENT_YEAR = new Date().getFullYear()
 
+// ─────────────────────────────────────────────
+// Default state
+// ─────────────────────────────────────────────
 describe('App — default state', () => {
   it('renders the FIRE Calculator heading', () => {
     render(<App />)
     expect(screen.getByRole('heading', { name: /FIRE Calculator/i })).toBeInTheDocument()
   })
 
-  it('shows the correct default FIRE number ($1,500,000 = $60,000 / 0.04)', () => {
+  it('shows the correct default FIRE number ($1,750,000 = $70,000 / 0.04)', () => {
+    // Defaults: income=$100k, savingsRate=30% → expenses=$70k → FIRE=$70k/0.04=$1,750,000
     render(<App />)
-    // FIRE number card
-    expect(screen.getByText('$1,500,000')).toBeInTheDocument()
+    expect(screen.getByText('$1,750,000')).toBeInTheDocument()
   })
 
   it('shows "Years to FIRE" result card', () => {
@@ -38,12 +42,9 @@ describe('App — default state', () => {
     expect(screen.getByText('Years to FIRE')).toBeInTheDocument()
   })
 
-  it('shows "FIRE Number" result card', () => {
+  it('shows "FIRE Number" result card label', () => {
     render(<App />)
-    // "FIRE Number" appears in both the result card label and the "How it works" section
     expect(screen.getAllByText('FIRE Number').length).toBeGreaterThanOrEqual(1)
-    // The result card label specifically uses the .result-label class
-    expect(document.querySelector('.result-label[class*="result-label"]')).toBeInTheDocument()
   })
 
   it('shows "Monthly Savings" result card', () => {
@@ -51,7 +52,7 @@ describe('App — default state', () => {
     expect(screen.getByText('Monthly Savings')).toBeInTheDocument()
   })
 
-  it('shows default monthly savings hint (no target year set)', () => {
+  it('shows default monthly hint when no retirement age is set', () => {
     render(<App />)
     expect(screen.getByText('what you save each month')).toBeInTheDocument()
   })
@@ -65,204 +66,215 @@ describe('App — default state', () => {
     render(<App />)
     expect(screen.getByText('How it works')).toBeInTheDocument()
   })
-})
 
-describe('App — FIRE number calculation', () => {
-  it('updates FIRE number when annual expenses change', async () => {
-    const user = userEvent.setup()
+  it('starts in Simple mode', () => {
     render(<App />)
-
-    const expensesInput = screen.getByLabelText('Annual Expenses')
-    await user.clear(expensesInput)
-    await user.type(expensesInput, '40000')
-
-    // FIRE number = $40,000 / 0.04 = $1,000,000
-    expect(screen.getByText('$1,000,000')).toBeInTheDocument()
-  })
-
-  it('shows $0 FIRE number when expenses are zero', async () => {
-    const user = userEvent.setup()
-    render(<App />)
-
-    const expensesInput = screen.getByLabelText('Annual Expenses')
-    await user.clear(expensesInput)
-    await user.type(expensesInput, '0')
-
-    expect(screen.getAllByText('$0').length).toBeGreaterThan(0)
-  })
-
-  it('shows FIRE number hint on the expenses field', () => {
-    render(<App />)
-    // The hint below Annual Expenses shows "FIRE number: $1,500,000"
-    expect(screen.getByText(/FIRE number: \$1,500,000/)).toBeInTheDocument()
+    const simpleBtn = screen.getByRole('button', { name: 'Simple' })
+    expect(simpleBtn.className).toContain('mode-btn--active')
   })
 })
 
-describe('App — target retirement year', () => {
-  it('shows years-from-now hint when valid target year entered', async () => {
+// ─────────────────────────────────────────────
+// Simple / Advanced toggle
+// ─────────────────────────────────────────────
+describe('App — Simple/Advanced toggle', () => {
+  it('hides One-Time Expenses in Simple mode', () => {
+    render(<App />)
+    expect(screen.queryByText('One-Time Expenses')).toBeNull()
+  })
+
+  it('shows One-Time Expenses after switching to Advanced', async () => {
     const user = userEvent.setup()
     render(<App />)
+    await user.click(screen.getByRole('button', { name: 'Advanced' }))
+    expect(screen.getByText('One-Time Expenses')).toBeInTheDocument()
+  })
 
-    const targetInput = screen.getByLabelText('Target Retirement Year (optional)')
-    await user.clear(targetInput)
-    await user.type(targetInput, String(CURRENT_YEAR + 10))
+  it('shows Recurring Future Expenses after switching to Advanced', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(screen.getByRole('button', { name: 'Advanced' }))
+    expect(screen.getByText('Recurring Future Expenses')).toBeInTheDocument()
+  })
 
+  it('hides sections again when switching back to Simple', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(screen.getByRole('button', { name: 'Advanced' }))
+    await user.click(screen.getByRole('button', { name: 'Simple' }))
+    expect(screen.queryByText('One-Time Expenses')).toBeNull()
+  })
+})
+
+// ─────────────────────────────────────────────
+// Target Retirement Age
+// ─────────────────────────────────────────────
+describe('App — target retirement age', () => {
+  it('shows years-from-now hint when a valid retirement age is entered', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+    // Default current age is 30; set retirement age to 40 → 10 years from now
+    const retirementInput = screen.getByLabelText('Target Retirement Age (optional)')
+    await user.clear(retirementInput)
+    await user.type(retirementInput, '40')
     expect(screen.getByText('10 years from now')).toBeInTheDocument()
   })
 
-  it('shows monthly needed amount when target year is set', async () => {
+  it('shows warning when retirement age is not greater than current age', async () => {
     const user = userEvent.setup()
     render(<App />)
-
-    const targetInput = screen.getByLabelText('Target Retirement Year (optional)')
-    await user.clear(targetInput)
-    await user.type(targetInput, String(CURRENT_YEAR + 20))
-
-    // Should show "/mo needed for YEAR" text instead of the default hint
-    expect(screen.getByText(new RegExp(`/mo needed for ${CURRENT_YEAR + 20}`))).toBeInTheDocument()
+    const retirementInput = screen.getByLabelText('Target Retirement Age (optional)')
+    await user.clear(retirementInput)
+    await user.type(retirementInput, '30') // same as default current age
+    expect(screen.getByText('Must be greater than your current age')).toBeInTheDocument()
   })
 
-  it('shows "on track" badge when already saving enough', async () => {
+  it('shows warning when retirement age exceeds 90', async () => {
     const user = userEvent.setup()
     render(<App />)
-
-    // Set a very far-out target (easy to be on track)
-    const targetInput = screen.getByLabelText('Target Retirement Year (optional)')
-    await user.clear(targetInput)
-    await user.type(targetInput, String(CURRENT_YEAR + 60))
-
-    // Should show the "On track" badge
-    expect(screen.getByText(new RegExp(`On track for ${CURRENT_YEAR + 60}`))).toBeInTheDocument()
+    const retirementInput = screen.getByLabelText('Target Retirement Age (optional)')
+    await user.clear(retirementInput)
+    await user.type(retirementInput, '91')
+    expect(screen.getByText('Enter a realistic retirement age (max 90)')).toBeInTheDocument()
   })
 
-  it('shows "short of" badge when savings are insufficient but goal is reachable', async () => {
+  it('shows monthly needed sub-line when retirement age is set', async () => {
     const user = userEvent.setup()
     render(<App />)
-
-    // At CURRENT_YEAR+15 with defaults ($50k savings, 7% return, $30k/yr savings, $1.5M target)
-    // monthly needed ≈ $4,300 — above the $2,500 actual but below $8,333 income cap,
-    // so we get "short of" rather than "Goal unreachable" (developer fix: targets needing
-    // more than income/12 per month now show "unreachable" instead of "short of")
-    const targetInput = screen.getByLabelText('Target Retirement Year (optional)')
-    await user.clear(targetInput)
-    await user.type(targetInput, String(CURRENT_YEAR + 15))
-
-    expect(screen.getByText(new RegExp(`short of ${CURRENT_YEAR + 15}`))).toBeInTheDocument()
+    const retirementInput = screen.getByLabelText('Target Retirement Age (optional)')
+    await user.clear(retirementInput)
+    await user.type(retirementInput, '60')
+    // Should show "/mo needed by age 60"
+    expect(screen.getByText(/\/mo needed by age 60/)).toBeInTheDocument()
   })
 
-  it('shows "Must be a future year" warning when target year is in the past', async () => {
+  it('restores default hint when retirement age is cleared', async () => {
     const user = userEvent.setup()
     render(<App />)
-
-    const targetInput = screen.getByLabelText('Target Retirement Year (optional)')
-    await user.clear(targetInput)
-    await user.type(targetInput, '2020')
-
-    expect(screen.getByText('Must be a future year')).toBeInTheDocument()
-  })
-
-  it('shows "Must be within 80 years" warning when target year is too far out', async () => {
-    const user = userEvent.setup()
-    render(<App />)
-
-    const targetInput = screen.getByLabelText('Target Retirement Year (optional)')
-    await user.clear(targetInput)
-    await user.type(targetInput, String(CURRENT_YEAR + 81))
-
-    expect(screen.getByText('Must be within 80 years')).toBeInTheDocument()
-  })
-
-  it('shows "Goal unreachable" badge when target year requires saving more than income', async () => {
-    const user = userEvent.setup()
-    render(<App />)
-
-    // 2 years from now: with $50k savings and $1.5M target, monthly needed >> $8,333 income/mo
-    const targetInput = screen.getByLabelText('Target Retirement Year (optional)')
-    await user.clear(targetInput)
-    await user.type(targetInput, String(CURRENT_YEAR + 2))
-
-    expect(screen.getByText(new RegExp(`Goal unreachable by ${CURRENT_YEAR + 2}`))).toBeInTheDocument()
-  })
-
-  it('does not show monthly needed line when goal is unreachable', async () => {
-    const user = userEvent.setup()
-    render(<App />)
-
-    const targetInput = screen.getByLabelText('Target Retirement Year (optional)')
-    await user.clear(targetInput)
-    await user.type(targetInput, String(CURRENT_YEAR + 2))
-
-    // The "/mo needed for YEAR" sub-line should not appear when unreachable
-    expect(screen.queryByText(new RegExp(`/mo needed for ${CURRENT_YEAR + 2}`))).toBeNull()
-  })
-
-  it('shows hint text when target year is cleared', async () => {
-    const user = userEvent.setup()
-    render(<App />)
-
-    const targetInput = screen.getByLabelText('Target Retirement Year (optional)')
-    await user.clear(targetInput)
-    await user.type(targetInput, String(CURRENT_YEAR + 10))
-    await user.clear(targetInput)
-
-    expect(screen.getByText('Set a goal year to see monthly savings needed')).toBeInTheDocument()
+    const retirementInput = screen.getByLabelText('Target Retirement Age (optional)')
+    await user.clear(retirementInput)
+    await user.type(retirementInput, '60')
+    await user.clear(retirementInput)
+    expect(screen.getByText('Set a goal age to see monthly savings needed')).toBeInTheDocument()
   })
 })
 
-describe('App — already at FIRE', () => {
-  it('shows 0 years to FIRE when portfolio already meets FIRE number', async () => {
+// ─────────────────────────────────────────────
+// FIRE status badges
+// ─────────────────────────────────────────────
+describe('App — FIRE status badges', () => {
+  it('shows "On track" badge in the FIRE card when portfolio survives to 90', async () => {
+    // High income, long runway → portfolio easily survives
+    const user = userEvent.setup()
+    render(<App />)
+    const retirementInput = screen.getByLabelText('Target Retirement Age (optional)')
+    await user.clear(retirementInput)
+    await user.type(retirementInput, '80')
+    // Scope to the FIRE card — the monthly savings card also shows an "On track" badge
+    const fireCard = screen.getByText('Years to FIRE').closest('.result-card')
+    expect(within(fireCard).getByText(/On track/)).toBeInTheDocument()
+  })
+
+  it('shows "At risk" badge when FIRE is reached before retirement but portfolio depletes before 90', async () => {
+    // age=30, income=$200k, savings=60% ($120k/yr), total=$500k, return=4% (real=1%)
+    // retirementAge=45 (15 yr): portfolio ≈$2.5M > FIRE $2M ✓
+    // Distribution at 1% real on ~$2.5M with $80k/yr expenses: depletes around age 83 < 90
     const user = userEvent.setup()
     render(<App />)
 
-    // Set investments to $2,000,000 — well above the default FIRE number of $1,500,000
     const inputs = document.querySelectorAll('input[type="number"]')
-    // The investments balance is the third number input (income, rate, investments)
-    // Find it by getting all inputs and finding the one in the bucket area
-    // Easier: use querySelectorAll with the known structure
-    // Annual income = inputs[0], savings rate = inputs[1], annual expenses = inputs[2]
-    // target year = inputs[3], investments = inputs[4], return rate = inputs[5]
-    // savings = inputs[6], cash = inputs[7]
-    await user.clear(inputs[4])
-    await user.type(inputs[4], '2000000')
+    // inputs[0]=currentAge, inputs[1]=annualIncome, inputs[2]=savingsRateInput,
+    // inputs[3]=retirementAge, inputs[4]=simpleSavings, inputs[5]=simpleReturn
 
-    // The "Years to FIRE" value should be 0
+    await user.clear(inputs[1])
+    await user.type(inputs[1], '200000')
+
+    await user.clear(inputs[2])
+    await user.type(inputs[2], '60')
+
+    await user.clear(inputs[4])
+    await user.type(inputs[4], '500000')
+
+    await user.clear(inputs[5])
+    await user.type(inputs[5], '4') // 4% nominal - 3% inflation = 1% real
+
+    await user.clear(inputs[3])
+    await user.type(inputs[3], '45')
+
+    expect(screen.getByText(/At risk/)).toBeInTheDocument()
+  })
+
+  it('shows "past goal" badge when FIRE is first crossed after retirement age', async () => {
+    // age=30, income=$100k, savings=50% ($50k/yr), expenses=$50k, FIRE=$1.25M
+    // return=10% (real=7%), retirementAge=44 (14 years)
+    // At year 13 (last accumulation): P≈$1.03M < $1.25M — FIRE not reached yet
+    // Distribution equilibrium = $50k/0.07 = $714k < $1.03M → portfolio GROWS in distribution
+    // Portfolio crosses $1.25M around year 21, age 51 → "7 yrs past goal"
+    const user = userEvent.setup()
+    render(<App />)
+
+    const inputs = document.querySelectorAll('input[type="number"]')
+
+    await user.clear(inputs[2])
+    await user.type(inputs[2], '50') // 50% savings rate
+
+    await user.clear(inputs[4])
+    await user.type(inputs[4], '0') // $0 starting savings
+
+    await user.clear(inputs[5])
+    await user.type(inputs[5], '10') // 10% nominal - 3% inflation = 7% real
+
+    await user.clear(inputs[3])
+    await user.type(inputs[3], '44')
+
+    expect(screen.getByText(/past goal/)).toBeInTheDocument()
+  })
+})
+
+// ─────────────────────────────────────────────
+// Already at FIRE
+// ─────────────────────────────────────────────
+describe('App — already at FIRE', () => {
+  it('shows 0 years to FIRE when savings already exceed FIRE number', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+
+    const inputs = document.querySelectorAll('input[type="number"]')
+    // simpleSavings is inputs[4] in Simple mode
+    await user.clear(inputs[4])
+    await user.type(inputs[4], '2000000') // above default $1.75M FIRE
+
     const yearsCard = screen.getByText('Years to FIRE').closest('.result-card')
     expect(within(yearsCard).getByText('0')).toBeInTheDocument()
   })
 })
 
-describe('App — blended rate with all-cash portfolio', () => {
-  it('does not crash when all balances are zero', async () => {
+// ─────────────────────────────────────────────
+// One-time expenses (Advanced mode)
+// ─────────────────────────────────────────────
+describe('App — one-time expenses (Advanced mode)', () => {
+  async function switchToAdvanced(user) {
+    await user.click(screen.getByRole('button', { name: 'Advanced' }))
+  }
+
+  it('renders the One-Time Expenses section in Advanced mode', async () => {
     const user = userEvent.setup()
     render(<App />)
-
-    const inputs = document.querySelectorAll('input[type="number"]')
-    // Zero out investments (index 4)
-    await user.clear(inputs[4])
-    await user.type(inputs[4], '0')
-
-    // Should still render results without crashing
-    expect(screen.getByText('Years to FIRE')).toBeInTheDocument()
-  })
-})
-
-describe('App — one-time expenses integration', () => {
-  it('renders the One-Time Expenses section', () => {
-    render(<App />)
+    await switchToAdvanced(user)
     expect(screen.getByText('One-Time Expenses')).toBeInTheDocument()
   })
 
   it('shows expense in list after adding it', async () => {
     const user = userEvent.setup()
     render(<App />)
+    await switchToAdvanced(user)
 
-    // Use selector to disambiguate from RecurringExpenses which also has an "Expense name" label
     await user.type(screen.getByLabelText('Expense name', { selector: '#expenseName' }), 'Honeymoon')
     await user.clear(screen.getByLabelText('Year'))
     await user.type(screen.getByLabelText('Year'), String(CURRENT_YEAR + 2))
     await user.clear(screen.getByLabelText('Amount'))
     await user.type(screen.getByLabelText('Amount'), '15000')
-    await user.click(screen.getByRole('button', { name: /^\+ Add$/i }))
+    await user.click(screen.getAllByRole('button', { name: /^\+ Add$/i })[0])
 
     expect(screen.getByText('Honeymoon')).toBeInTheDocument()
   })
@@ -270,19 +282,59 @@ describe('App — one-time expenses integration', () => {
   it('removes expense from list when remove button is clicked', async () => {
     const user = userEvent.setup()
     render(<App />)
+    await switchToAdvanced(user)
 
-    // Add an expense — use selector to disambiguate from RecurringExpenses
     await user.type(screen.getByLabelText('Expense name', { selector: '#expenseName' }), 'Car')
     await user.clear(screen.getByLabelText('Year'))
     await user.type(screen.getByLabelText('Year'), String(CURRENT_YEAR + 3))
     await user.clear(screen.getByLabelText('Amount'))
     await user.type(screen.getByLabelText('Amount'), '20000')
-    await user.click(screen.getByRole('button', { name: /^\+ Add$/i }))
+    await user.click(screen.getAllByRole('button', { name: /^\+ Add$/i })[0])
 
     expect(screen.getByText('Car')).toBeInTheDocument()
-
-    // Remove it
     await user.click(screen.getByRole('button', { name: /remove expense/i }))
     expect(screen.queryByText('Car')).toBeNull()
+  })
+
+  it('rejects a year beyond 80 years from now', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+    await switchToAdvanced(user)
+
+    await user.clear(screen.getByLabelText('Year'))
+    await user.type(screen.getByLabelText('Year'), String(CURRENT_YEAR + 81))
+    await user.clear(screen.getByLabelText('Amount'))
+    await user.type(screen.getByLabelText('Amount'), '10000')
+    await user.click(screen.getAllByRole('button', { name: /^\+ Add$/i })[0])
+
+    expect(screen.getByText('Year must be within 80 years')).toBeInTheDocument()
+  })
+})
+
+// ─────────────────────────────────────────────
+// Edge cases
+// ─────────────────────────────────────────────
+describe('App — edge cases', () => {
+  it('does not crash when all savings are zero', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+    const inputs = document.querySelectorAll('input[type="number"]')
+    await user.clear(inputs[4])
+    await user.type(inputs[4], '0')
+    expect(screen.getByText('Years to FIRE')).toBeInTheDocument()
+  })
+
+  it('shows simulation-length+ when FIRE is not reachable within window', async () => {
+    // $0 savings, 0% return → real return = -3%, portfolio never reaches FIRE number
+    const user = userEvent.setup()
+    render(<App />)
+    const inputs = document.querySelectorAll('input[type="number"]')
+    await user.clear(inputs[4]) // simpleSavings
+    await user.type(inputs[4], '0')
+    await user.clear(inputs[5]) // simpleReturn
+    await user.type(inputs[5], '0') // 0% nominal - 3% inflation = -3% real
+    // $30k/yr savings at -3% real — portfolio grows but slowly; won't reach $1.75M in 60 yrs
+    const fireCard = screen.getAllByText('Years to FIRE')[0].closest('.result-card')
+    expect(within(fireCard).getByText(/\+/)).toBeInTheDocument()
   })
 })

@@ -56,6 +56,7 @@ export function projectPortfolio({
   const data = []
   let portfolio = currentSavings
   let yearsToFire = null
+  let firstFireYear = null  // first crossing of fireNumber, regardless of subsequent depletion
   let depletionYear = null
   const expenseEvents = []
 
@@ -119,10 +120,15 @@ export function projectPortfolio({
     if (yearsToFire === null && portfolio >= fireNumber) {
       yearsToFire = year
     }
+    // Track the first time portfolio crosses fireNumber (never reset — used for badge logic)
+    if (firstFireYear === null && portfolio >= fireNumber) {
+      firstFireYear = year
+    }
   }
 
-  // FIRE is only valid if the portfolio never depletes before the end of the simulation.
-  // A portfolio that crosses the FIRE number but later runs to zero is not truly FIRE.
+  // yearsToFire is only valid if the portfolio never depletes — clear it if so.
+  // firstFireYear intentionally stays set so callers can distinguish "reached but unsustainable"
+  // from "never reached at all".
   if (depletionYear !== null) yearsToFire = null
 
   const recurringRanges = recurringExpenses.map((e) => ({
@@ -132,7 +138,7 @@ export function projectPortfolio({
     amount: Number(e.amount),
   }))
 
-  return { data, yearsToFire, depletionYear, expenseEvents, recurringRanges }
+  return { data, yearsToFire, firstFireYear, depletionYear, expenseEvents, recurringRanges }
 }
 
 /**

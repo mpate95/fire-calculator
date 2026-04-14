@@ -12,6 +12,10 @@ export default function OneTimeExpenses({ expenses, onChange }) {
       setYearError('Year must be in the future — current year expenses are already in your savings balance')
       return
     }
+    if (Number(newExpense.year) > CURRENT_YEAR + 80) {
+      setYearError('Year must be within 80 years')
+      return
+    }
     setYearError('')
     onChange([...expenses, { ...newExpense, id: Date.now() }])
     setNewExpense({ year: '', amount: '', label: '' })

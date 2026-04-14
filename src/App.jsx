@@ -109,9 +109,14 @@ export default function App() {
 
   const monthlyActual = Math.round(annualSavings / 12)
 
-  // Age at which user reaches FIRE (portfolio first crosses fireNumber)
+  // Age at which user reaches sustainable FIRE (portfolio crosses fireNumber and stays solvent to 90)
   const fireAge = currentAgeNum > 0 && results.yearsToFire !== null
     ? currentAgeNum + results.yearsToFire
+    : null
+
+  // Age at which portfolio FIRST crosses fireNumber (even if it later depletes)
+  const firstFireAge = currentAgeNum > 0 && results.firstFireYear !== null
+    ? currentAgeNum + results.firstFireYear
     : null
 
   // Age at which portfolio hits zero in distribution phase (null = never)
@@ -124,11 +129,11 @@ export default function App() {
   //   fireAtRisk:  reached FIRE target before retirement BUT portfolio depletes before age 90
   //   fireLate:    did not reach FIRE target by retirement age
   const retirementSet = Boolean(retirementAge && !retirementAgeWarning)
-  const fireReachedByRetirement = retirementSet && fireAge !== null && fireAge <= retirementAgeNum
+  const fireReachedByRetirement = retirementSet && firstFireAge !== null && firstFireAge <= retirementAgeNum
   const fireSecure = fireReachedByRetirement && depletionAge === null
   const fireAtRisk = fireReachedByRetirement && depletionAge !== null
   const fireLate = retirementSet && !fireReachedByRetirement
-  const fireYearsLate = fireLate && fireAge !== null ? fireAge - retirementAgeNum : null
+  const fireYearsLate = fireLate && firstFireAge !== null ? firstFireAge - retirementAgeNum : null
 
   // Card 3 monthly savings tracking
   const monthlyNeededForTarget = useMemo(() => {
@@ -293,7 +298,7 @@ export default function App() {
               <div className="result-card accent">
                 <span className="result-label">Years to FIRE</span>
                 <span className="result-value">
-                  {results.yearsToFire !== null ? results.yearsToFire : '60+'}
+                  {results.yearsToFire !== null ? results.yearsToFire : `${simulationYears}+`}
                 </span>
                 {fireAge !== null
                   ? <span className="result-sub">retire at age {fireAge}</span>
